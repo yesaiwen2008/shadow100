@@ -1,6 +1,6 @@
 // ==========================================================================
 // 课程文本：生词（核心 / 拓展 / 专有名词等放在同一个文件里）+ 歌词（课文原文，可随播放同步）
-//   · 练习页两个按钮「生词」「歌词」，默认全部关闭，点开才显示，一次只开一个
+//   · 练习页两个按钮「生词」「歌词」，默认全部关闭，点开才显示，一次只开一个；录音时也可以看着歌词跟读
 //   · 导入：首页「导入生词/歌词」，一次选多个 TXT，按文件名自动识别类型和课号
 // 数据存在课程对象里：vocabText（字符串）、lyrics（字符串）
 // 需要在 db.js、privacy.js（escHtml）之后、app.js 之前加载。
@@ -219,7 +219,7 @@ function renderLyricsBody(raw) {
 
 // 播放时同步高亮 + 自动滚动（用户手动滑动后 3.5 秒内不抢滚动）
 function syncLyricsHighlight(force) {
-  if (activeTextTab !== 'lyrics' || isRecording || !curLyrics || !curLyrics.synced) return;
+  if (activeTextTab !== 'lyrics' || !curLyrics || !curLyrics.synced) return;
   const body = document.getElementById('text-body');
   if (!body) return;
   const audio = document.getElementById('audio');
@@ -245,12 +245,15 @@ function syncLyricsHighlight(force) {
 // 练习页：三个按钮 + 面板
 // ==========================================================================
 function toggleTextTab(tab) {
-  if (isRecording) return;
-  activeTextTab = (activeTextTab === tab) ? null : tab;
+  activeTextTab = (activeTextTab === tab) ? null : tab;     // 录音中也可以打开/切换/关闭
   renderTextPanel();
 }
 
-// 录音中一律隐藏文字（影子跟读靠听，不看字），并显示“录音中”提示条
+// 面板内容没变就不重建，免得录音开始/结束时歌词滚动位置被重置
+let panelKey = '';
+
+// 录音时不隐藏文字：打开着的「生词 / 歌词」继续显示，歌词继续随播放同步，
+// 另外在录音期间显示“录音中”提示条，并给页面加上 is-recording 标记（面板略微收矮，让停止按钮留在屏幕里）
 function renderTextPanel() {
   const panel = document.getElementById('text-panel');
   const hint = document.getElementById('record-hint');
@@ -261,17 +264,15 @@ function renderTextPanel() {
     b.classList.toggle('empty', !lessonText(TEXT_TABS[t].field).trim());
   });
 
-  if (isRecording) {
-    panel.style.display = 'none';
-    hint.classList.remove('hidden');
-    return;
-  }
-  hint.classList.add('hidden');
+  hint.classList.toggle('hidden', !isRecording);
+  document.body.classList.toggle('is-recording', !!isRecording);
 
-  if (!activeTextTab || !currentLesson) { panel.style.display = 'none'; return; }
+  if (!activeTextTab || !currentLesson) { panel.style.display = 'none'; panelKey = ''; return; }
 
   const def = TEXT_TABS[activeTextTab];
   const raw = lessonText(def.field);
+  const key = [activeTextTab, currentLesson.id, raw.length, raw.slice(0, 24), shadowMode].join('|');
+  if (panelKey === key && panel.style.display === 'block') return;   // 内容没变：保持现状（含滚动位置）
   let body, chips = '';
   if (!raw.trim()) {
     body = `<div class="text-empty">这一课还没有导入「${def.label}」。<br>回到首页，点「📝 导入生词/歌词」导入。</div>`;
@@ -293,8 +294,23 @@ function renderTextPanel() {
     + chips
     + `<div class="text-body" id="text-body">${body}</div>`;
   panel.style.display = 'block';
+  panelKey = key;
   applyTextSize();
   if (activeTextTab === 'lyrics') syncLyricsHighlight(true);
+}
+
+// 点“开始录音”时：打开着的面板回到开头（歌词从第一句开始跟），
+// 并把页面滚到“按钮 + 歌词 + 停止录音按钮”刚好都能看到的位置
+function onRecordStartTexts() {
+  if (!activeTextTab || !currentLesson) return;
+  const body = document.getElementById('text-body');
+  if (body) {
+    body.scrollTop = 0;
+    const act = body.querySelector('.lrc-line.active');
+    if (act) act.classList.remove('active');
+  }
+  lrcActive = -1;
+  document.getElementById('text-tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function setupTexts() {

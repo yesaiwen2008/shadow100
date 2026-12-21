@@ -1,11 +1,11 @@
 /**
  * 影子100 APP v3.3 - 主逻辑
- * 分类（文件夹）+ 生词/歌词（可导入、歌词同步）+ 录音时自动隐藏文字
+ * 分类（文件夹）+ 生词/歌词（可导入、歌词同步）+ 录音时可边看歌词边跟读
  */
 
 const TARGET = 100;
 const DEFAULT_CATEGORY = '新概念英语';
-const APP_VERSION = '3.30'; // 每次发新版就改这一处，首页底部会自动显示
+const APP_VERSION = '3.31'; // 每次发新版就改这一处，首页底部会自动显示
 
 let currentCategory = null;
 let currentLesson = null;
@@ -613,7 +613,7 @@ async function toggleRecord() {
       alert(`第${record.attempt}次练习已保存！`);
       await renderPractice();
       if (shadowMode === 'last') await applyShadowSource();  // 自动换成刚录的这一遍
-      // 录音结束，恢复生词显示
+      // 录音结束：刷新面板和提示条
       renderTextPanel();
     };
 
@@ -640,8 +640,9 @@ async function toggleRecord() {
     };
     audio.play();
 
-    // 录音时隐藏生词，改为显示“录音中”提示
+    // 录音时不隐藏生词/歌词：打开着的面板继续显示（歌词继续同步），并显示“录音中”提示条
     renderTextPanel();
+    onRecordStartTexts();
 
     // UI
     const btn = document.getElementById('btn-record');
@@ -673,6 +674,7 @@ function stopRecord() {
     document.getElementById('btn-record').classList.remove('recording');
     document.getElementById('record-time').style.display = 'none';
     document.getElementById('audio').pause();
+    renderTextPanel();   // 立刻去掉“录音中”提示条（保存录音时会先弹提示，不等它）
   }
 }
 

@@ -986,3 +986,10 @@ select:focus-visible,
 .settings-row:active { background: var(--surface-2); }
 .settings-row .chev { color: var(--text-faint); font-size: 20px; }
 .settings-row .val { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* ==========================================================================
+   录音中：歌词 / 生词面板继续显示（3.31）
+   ========================================================================== */
+#text-tabs { scroll-margin-top: 76px; }                    /* 点开始录音后滚动定位时，避开吸顶的标题栏 */
+.is-recording .text-body { max-height: clamp(180px, calc(100vh - 400px), 52vh); }   /* 面板略微收矮，停止按钮留在屏幕里 */
+.is-recording .text-panel { border-color: var(--danger-border); }                  /* 录音中：面板边框微红，一眼知道在录 */
