@@ -2,13 +2,17 @@ package com.shadow.english.plugins;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Toast;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -54,6 +58,45 @@ public class NativeUtils extends Plugin {
             Activity act = bridge.getActivity();
             if (act != null && !act.isFinishing()) {
                 act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+        call.resolve();
+    }
+
+    // ---------- 状态栏/导航栏跟随主题（浅色主题下用深色图标，否则看不清） ----------
+
+    @PluginMethod
+    public void setSystemBars(PluginCall call) {
+        final boolean light = Boolean.TRUE.equals(call.getBoolean("light", false));
+        final String color = call.getString("color");
+        bridge.executeOnMainThread(() -> {
+            Activity act = bridge.getActivity();
+            if (act == null || act.isFinishing()) return;
+            Window window = act.getWindow();
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (c != null) {
+                c.setAppearanceLightStatusBars(light);       // true = 深色图标（浅色背景用）
+                c.setAppearanceLightNavigationBars(light);
+            }
+            if (color != null) {
+                try {
+                    int col = Color.parseColor(color);
+                    window.setStatusBarColor(col);           // Android 15+ 全屏显示时此项会被忽略，无副作用
+                    window.setNavigationBarColor(col);
+                } catch (IllegalArgumentException ignored) { }
+            }
+        });
+        call.resolve();
+    }
+
+    // ---------- 退出应用（用户不同意隐私政策时） ----------
+
+    @PluginMethod
+    public void exitApp(PluginCall call) {
+        bridge.executeOnMainThread(() -> {
+            Activity act = bridge.getActivity();
+            if (act != null && !act.isFinishing()) {
+                act.finishAndRemoveTask();
             }
         });
         call.resolve();

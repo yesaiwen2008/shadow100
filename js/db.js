@@ -225,6 +225,29 @@ async function putCategory(cat) {
   });
 }
 
+// 批量写入课程的文本字段（生词 vocabText / 歌词 lyrics）
+// updates = [{ id: 课程id, fields: { vocabText?: string, lyrics?: string } }]
+// 在同一个事务里读出课程、只改指定字段再写回，要么全成功要么全不变，音频等其他字段原样保留。
+async function saveLessonFields(updates) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('lessons', 'readwrite');
+    const store = tx.objectStore('lessons');
+    updates.forEach(u => {
+      const g = store.get(u.id);
+      g.onsuccess = () => {
+        const lesson = g.result;
+        if (!lesson) return;
+        Object.assign(lesson, u.fields);
+        store.put(lesson);
+      };
+    });
+    tx.oncomplete = () => { resolve(); db.close(); };
+    tx.onerror = () => { reject(tx.error); db.close(); };
+    tx.onabort = () => { reject(tx.error || new Error('保存失败')); db.close(); };
+  });
+}
+
 // 保存导入的课程（带原id）
 async function putLesson(lesson) {
   const db = await openDB();

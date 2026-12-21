@@ -1,11 +1,11 @@
 /**
  * 影子100 APP v3.3 - 主逻辑
- * 分类（文件夹）+ 歌词（LRC/TXT）+ 录音时自动隐藏歌词
+ * 分类（文件夹）+ 生词/歌词（可导入、歌词同步）+ 录音时自动隐藏文字
  */
 
 const TARGET = 100;
 const DEFAULT_CATEGORY = '新概念英语';
-const APP_VERSION = '3.28'; // 每次发新版就改这一处，首页底部会自动显示
+const APP_VERSION = '3.30'; // 每次发新版就改这一处，首页底部会自动显示
 
 let currentCategory = null;
 let currentLesson = null;
@@ -15,8 +15,6 @@ let isRecording = false;
 let recordStartTime = 0;
 let recordTimer = null;
 let recordAutoStopTimer = null;  // 播放完5秒自动停止
-let lyricsData = [];       // [{time, text}]
-let showLyricsPref = true; // 歌词显示偏好
 const RECORD_COLLAPSE_LIMIT = 7; // 练习记录默认只显示最近几条，多了收起
 let showAllRecords = false;      // 当前是否展开查看全部练习记录
 
@@ -25,12 +23,14 @@ async function init() {
   await ensureCategory(DEFAULT_CATEGORY);
   await renderHome();
   setupImport();
-  setupLyricsToggle();
+  setupTexts();
   const audioEl = document.getElementById('audio');
   if (audioEl) audioEl.addEventListener('loadedmetadata', applySpeed);
   applySpeed();
   const vEl = document.getElementById('app-version');
   if (vEl) vEl.textContent = `影子100 v${APP_VERSION}`;
+  const sv = document.getElementById('settings-version');
+  if (sv) sv.textContent = `v${APP_VERSION}`;
 }
 
 // ========== 视图 ==========
@@ -146,6 +146,7 @@ function updateShadowUI() {
   document.querySelectorAll('.record-item').forEach(el => {
     el.classList.toggle('shadow-src', shadowMode !== 'original' && el.id === `rec-${shadowRecId}`);
   });
+  renderTextPanel();   // 歌词只在播放原声时同步，切换跟读对象后刷新
 }
 
 async function setShadowMode(mode) {
@@ -461,35 +462,6 @@ async function delCategory(catId) {
   goHome();
 }
 
-// ========== LRC 解析 ==========
-function parseLRC(text) {
-  const lines = text.split(/\r?\n/);
-  const result = [];
-  const timeRegex = /\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/g;
-
-  for (const line of lines) {
-    const times = [];
-    let match;
-    timeRegex.lastIndex = 0;
-    while ((match = timeRegex.exec(line)) !== null) {
-      const min = parseInt(match[1]);
-      const sec = parseInt(match[2]);
-      const ms = match[3] ? parseInt(match[3].padEnd(3, '0')) : 0;
-      times.push(min * 60 + sec + ms / 1000);
-    }
-    const lyricText = line.replace(timeRegex, '').trim();
-    if (times.length > 0 && lyricText) {
-      times.forEach(t => result.push({ time: t, text: lyricText }));
-    }
-  }
-  result.sort((a, b) => a.time - b.time);
-  return result;
-}
-
-function isLRC(text) {
-  return /\[\d{1,2}:\d{1,2}/.test(text);
-}
-
 // ========== 练习页 ==========
 async function openPractice(id) {
   currentLesson = await getLesson(id);
@@ -508,70 +480,13 @@ async function openPractice(id) {
   loadOriginalAudio();
   applySpeed();
 
-  // 歌词
-  lyricsData = currentLesson.lyrics
-    ? (isLRC(currentLesson.lyrics) ? parseLRC(currentLesson.lyrics) : [])
-    : [];
+  // 生词：默认关闭，用户打开后会记住
+  activeTextTab = null;   // 生词 / 歌词：每次进入课程都是关闭的
 
-  showLyricsPref = true;
-  document.getElementById('lyrics-switch').checked = true;
-  syncLyrics._last = undefined;
-
-  await renderLyrics();
   await renderPractice();
+  renderTextPanel();
   updateShadowUI();
   showView('practice');
-}
-
-async function renderLyrics() {
-  const box = document.getElementById('lyrics-box');
-  const hint = document.getElementById('record-hint');
-
-  if (isRecording) {
-    // 录音中：不显示歌词（核心需求）
-    box.style.display = 'none';
-    hint.classList.remove('hidden');
-    return;
-  }
-
-  hint.classList.add('hidden');
-
-  if (!showLyricsPref || lyricsData.length === 0) {
-    box.style.display = 'none';
-    return;
-  }
-
-  box.style.display = 'block';
-  box.innerHTML = lyricsData.map((l, i) =>
-    `<div class="lyric-line" data-i="${i}">${l.text}</div>`
-  ).join('');
-}
-
-function setupLyricsToggle() {
-  document.getElementById('lyrics-switch').onchange = (e) => {
-    showLyricsPref = e.target.checked;
-    renderLyrics();
-  };
-}
-
-// 歌词同步高亮
-function syncLyrics() {
-  if (!showLyricsPref || isRecording || lyricsData.length === 0 || shadowMode !== 'original') return;
-  const audio = document.getElementById('audio');
-  const t = audio.currentTime;
-  let active = -1;
-  for (let i = lyricsData.length - 1; i >= 0; i--) {
-    if (t >= lyricsData[i].time) { active = i; break; }
-  }
-  if (active === syncLyrics._last) return;
-  syncLyrics._last = active;
-  document.querySelectorAll('.lyric-line').forEach(el => {
-    el.classList.toggle('active', parseInt(el.dataset.i) === active);
-  });
-  const activeEl = document.querySelector('.lyric-line.active');
-  if (activeEl) {
-    activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
 }
 
 async function renderPractice() {
@@ -643,6 +558,14 @@ async function toggleRecord() {
     return;
   }
 
+  // 首次使用麦克风前先说明用途；系统权限弹窗在这之后、真正使用时才出现
+  let micExplained = false;
+  try { micExplained = localStorage.getItem('shadow_mic_explained') === '1'; } catch (e) {}
+  if (!micExplained) {
+    if (!confirm('录音需要使用麦克风。\n仅用于录制你的跟读练习，录音只保存在本机，不会上传。\n\n点“确定”后，系统会请求麦克风权限。')) return;
+    try { localStorage.setItem('shadow_mic_explained', '1'); } catch (e) {}
+  }
+
   try {
     // 回声消除：只录人声，去掉扬声器播的原声（解决断断续续）
     const constraints = {
@@ -690,8 +613,8 @@ async function toggleRecord() {
       alert(`第${record.attempt}次练习已保存！`);
       await renderPractice();
       if (shadowMode === 'last') await applyShadowSource();  // 自动换成刚录的这一遍
-      // 录音结束，恢复歌词显示
-      await renderLyrics();
+      // 录音结束，恢复生词显示
+      renderTextPanel();
     };
 
     // 开始录音
@@ -717,8 +640,8 @@ async function toggleRecord() {
     };
     audio.play();
 
-    // 录音时隐藏歌词（核心需求）
-    await renderLyrics();
+    // 录音时隐藏生词，改为显示“录音中”提示
+    renderTextPanel();
 
     // UI
     const btn = document.getElementById('btn-record');
@@ -1014,13 +937,6 @@ async function doImport() {
   goHome();
 }
 
-// 音频播放时同步歌词
-document.addEventListener('DOMContentLoaded', () => {
-  const audio = document.getElementById('audio');
-  if (audio) audio.addEventListener('timeupdate', syncLyrics);
-});
-
-
 // ========== 备份 / 换机迁移 ==========
 function setupBackup() {
   const input = document.getElementById('backup-input');
@@ -1162,5 +1078,5 @@ async function exportRecordingsAndFree() {
   }
 }
 
-// 启动
-init();
+// 启动：先过隐私政策这一关，用户同意之后才初始化应用（见 js/privacy.js）
+startWithPrivacy(init);

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0a0e16">
   <title>影子100 · 熟读成诵</title>
+  <script>try{if(localStorage.getItem('shadow_theme')==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}</script>
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -24,8 +25,14 @@
         </div>
         <div id="category-list"></div>
         <button class="btn-big" onclick="openStats()">📊 练习统计</button>
-        <button class="btn-big" onclick="openImport()">📥 导入新内容</button>
+        <div class="btn-row">
+          <button class="btn-big" onclick="openImport()">🎵 导入语音</button>
+          <button class="btn-big" onclick="openTextImport()">📝 导入生词/歌词</button>
+        </div>
+        <button class="btn-big" onclick="openSettings()">⚙️ 设置</button>
         <p class="home-footnote">欢迎关注公众号：叶赛文，一起影子练习100遍</p>
+        <p class="home-links"><a href="#" onclick="openPrivacy(); return false;">《隐私政策》</a></p>
+        <p class="icp" id="icp-line" style="display:none"><a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener"></a></p>
         <p class="app-version" id="app-version"></p>
       </div>
     </div>
@@ -127,10 +134,11 @@
           <div id="shadow-now" class="shadow-now hidden"></div>
         </div>
 
-        <div class="lyrics-toggle">
-          <label><input type="checkbox" id="lyrics-switch"> 📝 显示歌词</label>
+        <div id="text-tabs" class="text-tabs">
+          <button data-tab="vocab" onclick="toggleTextTab('vocab')">📝 生词</button>
+          <button data-tab="lyrics" onclick="toggleTextTab('lyrics')">🎵 歌词</button>
         </div>
-        <div id="lyrics-box" class="lyrics-box"></div>
+        <div id="text-panel" class="text-panel"></div>
         <div id="record-hint" class="record-hint hidden">🎧 录音中 · 专心听原声，影子跟读</div>
 
         <div class="record-box">
@@ -144,6 +152,97 @@
           <h3>📼 练习记录 <span id="p-rec-count">0</span></h3>
           <div id="record-list"></div>
           <button id="btn-toggle-records" class="btn-toggle-records" style="display:none" onclick="toggleRecordsView()"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 隐私政策页（应用内独立页面） -->
+    <div id="view-privacy" class="view">
+      <header class="topbar">
+        <button onclick="goHome()" class="back" aria-label="返回">←</button>
+        <div class="topbar-title">
+          <h1>隐私政策</h1>
+        </div>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="view-body">
+        <div id="privacy-page-body"></div>
+      </div>
+    </div>
+
+    <!-- 导入生词 / 歌词（TXT） -->
+    <div id="view-texts" class="view">
+      <header class="topbar">
+        <button onclick="goHome()" class="back" aria-label="返回">←</button>
+        <div class="topbar-title">
+          <h1>📝 导入生词/歌词</h1>
+          <p>生词 · 歌词（TXT / LRC）</p>
+        </div>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="import-box">
+        <label class="lbl">📂 导入到哪个文件夹</label>
+        <select id="text-category"></select>
+
+        <label class="lbl">📄 选择 TXT 文件（可多选，也可分几次选）</label>
+        <input type="file" id="text-files" accept=".txt,.lrc,text/plain" multiple>
+
+        <label class="lbl">文件名里没写类型（也不是 .lrc）时，按哪一类导入</label>
+        <select id="text-fallback">
+          <option value="vocab">生词（普通 TXT 默认当生词）</option>
+          <option value="lyrics">歌词</option>
+          <option value="">不导入（跳过）</option>
+        </select>
+
+        <label class="lbl">用文件名里的哪个数字当课号</label>
+        <select id="text-numrule">
+          <option value="first">第一个数字（默认，和导入语音一致）</option>
+          <option value="last">最后一个数字（如 NCE2-05.lrc 这种）</option>
+        </select>
+
+        <div class="text-help">
+          <b>歌词</b>：直接选下载的 <code>.lrc</code> 文件即可，自动识别为歌词。英文和中文用同一时间标签、一行里中英连写、GBK 编码、逐词标签，都能处理。<br>
+          <b>生词</b>：普通 TXT，内容原样显示，不需要任何格式。如果想分类，单独一行写 <code>【核心生词】</code> 这样的标题行，App 会显示成小节并在顶部提供跳转。<br>
+          <b>对应哪一课</b>：优先看文件名是否和某一课的语音文件名相同（去掉「生词/歌词」字样后）；不同就按文件名里的课号数字。导入前下面的列表会显示每个文件对应哪一课，不对就换一种数字规则。<br>
+          <b>覆盖</b>：同一课、同一类型再次导入，会覆盖原来的内容。<br>
+          <b>编码</b>：UTF-8、GBK、UTF-16 都可以。
+        </div>
+
+        <div id="text-summary" class="text-summary"></div>
+        <div id="text-rows" class="text-rows"></div>
+        <button id="btn-text-import" onclick="doTextImport()" disabled>导入</button>
+        <button class="btn-ghost" onclick="clearTextFiles()">🗑 清空列表</button>
+      </div>
+    </div>
+
+    <!-- 设置页 -->
+    <div id="view-settings" class="view">
+      <header class="topbar">
+        <button onclick="goHome()" class="back" aria-label="返回">←</button>
+        <div class="topbar-title">
+          <h1>⚙️ 设置</h1>
+        </div>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="view-body">
+        <div class="section-label">主题颜色</div>
+        <div class="theme-row">
+          <button class="theme-opt" data-theme="dark" onclick="setTheme('dark')">
+            <span class="theme-swatch dark"><i></i><i></i></span>
+            <span class="theme-name">🌙 暗色</span>
+            <span class="theme-sub">默认</span>
+          </button>
+          <button class="theme-opt" data-theme="light" onclick="setTheme('light')">
+            <span class="theme-swatch light"><i></i><i></i></span>
+            <span class="theme-name">☀️ 浅色</span>
+            <span class="theme-sub">白天更清晰</span>
+          </button>
+        </div>
+
+        <div class="section-label" style="margin-top:24px">关于</div>
+        <div class="settings-list">
+          <div class="settings-row" onclick="openPrivacy()"><span>《隐私政策》</span><span class="chev">›</span></div>
+          <div class="settings-row"><span>当前版本</span><span id="settings-version" class="val"></span></div>
         </div>
       </div>
     </div>
@@ -188,8 +287,27 @@
     </div>
   </div>
 
+  <!-- 首次启动：隐私政策同意弹窗（同意前不初始化应用、不读取任何数据） -->
+  <div id="privacy-overlay" class="privacy-overlay hidden">
+    <div class="privacy-card">
+      <div class="privacy-head">
+        <div class="privacy-title">个人信息保护指引</div>
+        <div class="privacy-lead">欢迎使用「影子100」。这是一款在本机离线使用的英语跟读练习工具，<b>我们不收集、不上传你的任何个人信息</b>。请阅读下方完整《隐私政策》；点击“同意并继续”，表示你已阅读并同意。</div>
+      </div>
+      <div id="privacy-popup-body" class="privacy-body"></div>
+      <div id="privacy-refused-tip" class="privacy-tip hidden">需要同意《隐私政策》才能使用。请关闭本应用，或点击“同意并继续”。</div>
+      <div class="privacy-actions">
+        <button id="privacy-refuse" class="privacy-btn ghost">不同意并退出</button>
+        <button id="privacy-agree" class="privacy-btn primary">同意并继续</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./js/jszip.min.js"></script>
   <script src="./js/db.js"></script>
+  <script src="./js/theme.js"></script>
+  <script src="./js/privacy.js"></script>
+  <script src="./js/texts.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
