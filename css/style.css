@@ -862,7 +862,7 @@ select:focus-visible,
 .icp a { color: var(--text-dim); text-decoration: underline; padding: 6px 10px; }
 
 .privacy-overlay {
-  position: fixed; inset: 0; z-index: 1000;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000;
   background: var(--bg);
   display: flex; align-items: stretch; justify-content: center;
 }
@@ -993,3 +993,19 @@ select:focus-visible,
 #text-tabs { scroll-margin-top: 76px; }                    /* 点开始录音后滚动定位时，避开吸顶的标题栏 */
 .is-recording .text-body { max-height: clamp(180px, calc(100vh - 400px), 52vh); }   /* 面板略微收矮，停止按钮留在屏幕里 */
 .is-recording .text-panel { border-color: var(--danger-border); }                  /* 录音中：面板边框微红，一眼知道在录 */
+
+/* ==========================================================================
+   一键导入压缩包（3.32）
+   ========================================================================== */
+.btn-big.btn-zip {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+  font-size: 15.5px; padding: 16px; margin-top: var(--sp-3);
+}
+.btn-big.btn-zip:active { filter: brightness(.95); background: var(--accent); }
+.zip-progress { margin: 14px 0; }
+.zip-progress-text { margin-top: 8px; font-size: 12.5px; color: var(--text-dim); word-break: break-all; text-align: center; }
+#btn-zip-import {
+  width: 100%; padding: 14px; background: var(--link); color: #fff; border: none;
+  border-radius: var(--radius-s); font-size: 15px; font-weight: 700; cursor: pointer; margin-bottom: 12px;
+}
+#btn-zip-import:disabled { background: var(--surface-3); color: var(--text-faint); cursor: default; }

@@ -25,6 +25,7 @@
         </div>
         <div id="category-list"></div>
         <button class="btn-big" onclick="openStats()">📊 练习统计</button>
+        <button class="btn-big btn-zip" onclick="openZipImport()">📦 一键导入压缩包（语音 + 歌词 + 生词）</button>
         <div class="btn-row">
           <button class="btn-big" onclick="openImport()">🎵 导入语音</button>
           <button class="btn-big" onclick="openTextImport()">📝 导入生词/歌词</button>
@@ -170,6 +171,50 @@
       </div>
     </div>
 
+    <!-- 一键导入压缩包（ZIP） -->
+    <div id="view-zip" class="view">
+      <header class="topbar">
+        <button onclick="goHome()" class="back" aria-label="返回">←</button>
+        <div class="topbar-title">
+          <h1>📦 导入压缩包</h1>
+          <p>只支持 .zip · 自动解压</p>
+        </div>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="import-box">
+        <label class="lbl">📂 导入到哪个文件夹</label>
+        <select id="zip-category"></select>
+        <div id="zip-new-box" class="hidden">
+          <label class="lbl">新文件夹名称</label>
+          <input type="text" id="zip-newname" placeholder="如：新概念英语第二册" maxlength="40">
+        </div>
+
+        <label class="lbl">📦 选择压缩包（只支持 .zip）</label>
+        <input type="file" id="zip-file" accept=".zip,application/zip,application/x-zip-compressed">
+
+        <label class="lbl">歌词/生词文件名里用哪个数字当课号</label>
+        <select id="zip-numrule">
+          <option value="first">第一个数字（默认，和导入语音一致）</option>
+          <option value="last">最后一个数字（如 NCE2-05.lrc 这种）</option>
+        </select>
+
+        <div class="text-help">
+          <b>压缩包里放什么</b>：语音（mp3 / m4a / aac / wav / ogg / flac）、歌词（<code>.lrc</code>）、生词（<code>.txt</code>）。可以放在子文件夹里，会自动找出来；文件夹名或文件名带「歌词 / 生词」能帮助识别类型。<br>
+          <b>语音</b>：课号取文件名里的第一个数字（和「导入语音」一致）。已经导入过的语音（同名）会自动跳过，不会重复，也不会动你已有的录音和统计。<br>
+          <b>歌词 / 生词</b>：和语音<b>同名</b>最准（例如 <code>05 Tom and the Rain.mp3</code> 配 <code>05 Tom and the Rain.lrc</code>）；不同名就按课号数字。导入前下面会显示对应结果，不对就换一种数字规则。<br>
+          <b>注意</b>：压缩包太大手机内存可能不够，建议每个 200MB 以内，大的拆成几个分次导入。
+        </div>
+
+        <div id="zip-summary" class="text-summary"></div>
+        <div id="zip-rows" class="text-rows"></div>
+        <div id="zip-progress" class="zip-progress hidden">
+          <div class="bar"><div id="zip-bar" class="fill"></div></div>
+          <div id="zip-progress-text" class="zip-progress-text"></div>
+        </div>
+        <button id="btn-zip-import" onclick="doZipImport()" disabled>开始导入</button>
+      </div>
+    </div>
+
     <!-- 导入生词 / 歌词（TXT） -->
     <div id="view-texts" class="view">
       <header class="topbar">
@@ -308,6 +353,7 @@
   <script src="./js/theme.js"></script>
   <script src="./js/privacy.js"></script>
   <script src="./js/texts.js"></script>
+  <script src="./js/zipimport.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

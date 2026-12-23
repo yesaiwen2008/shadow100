@@ -248,6 +248,26 @@ async function saveLessonFields(updates) {
   });
 }
 
+// 给已有的课程（比如从备份恢复、语音丢失的课程）补回语音，只改语音字段，其余原样保留
+async function saveLessonAudio(id, blob) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('lessons', 'readwrite');
+    const store = tx.objectStore('lessons');
+    const g = store.get(id);
+    g.onsuccess = () => {
+      const lesson = g.result;
+      if (!lesson) return;
+      lesson.audioBlob = blob;
+      lesson.audioUri = null;
+      store.put(lesson);
+    };
+    tx.oncomplete = () => { resolve(); db.close(); };
+    tx.onerror = () => { reject(tx.error); db.close(); };
+    tx.onabort = () => { reject(tx.error || new Error('保存语音失败')); db.close(); };
+  });
+}
+
 // 保存导入的课程（带原id）
 async function putLesson(lesson) {
   const db = await openDB();

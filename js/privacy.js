@@ -5,8 +5,8 @@
 
 // ★★★ 上架前请把下面三项填好 ★★★
 const LEGAL = {
-  DEVELOPER_NAME: '',  // 开发者/主体名称（与小米开发者账号、软著、备案主体保持一致）
-  CONTACT_EMAIL: '',   // 联系邮箱
+  DEVELOPER_NAME: '叶赛文',                // 开发者/主体名称（与小米开发者账号、软著、备案主体保持一致）
+  CONTACT_EMAIL: 'yesaiwen985@qq.com',     // 联系邮箱
   ICP_NUMBER: '',      // APP 备案号，如：京ICP备12345678号-2A。备案通过前留空（留空则不显示）
   POLICY_DATE: '2026年12月11日',
   POLICY_VERSION: 1    // 政策内容有实质修改时 +1，所有用户会被重新询问一次
@@ -97,7 +97,7 @@ function privacyHtml() {
     },
     {
       h: '九、联系我们',
-      p: [`如对本政策有任何疑问，请联系：${legalField(LEGAL.CONTACT_EMAIL)}（开发者：${legalField(LEGAL.DEVELOPER_NAME)}）。`]
+      p: [`如对本政策有任何疑问，请联系开发者 ${legalField(LEGAL.DEVELOPER_NAME)}：邮箱 ${legalField(LEGAL.CONTACT_EMAIL)}。`]
     }
   ];
 

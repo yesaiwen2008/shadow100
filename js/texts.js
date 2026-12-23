@@ -339,8 +339,8 @@ function detectTextType(name) {
   if (/\.lrc$/.test(n)) return 'lyrics';
   if (/生词|词汇|单词/.test(n)) return 'vocab';
   if (/歌词|课文|原文|同步/.test(n)) return 'lyrics';
-  if (/(?<![a-z])vocab(?:ulary)?(?![a-z])/.test(n)) return 'vocab';
-  if (/(?<![a-z])(?:lrc|lyrics?)(?![a-z])/.test(n)) return 'lyrics';
+  if (/(?:^|[^a-z])vocab(?:ulary)?(?![a-z])/.test(n)) return 'vocab';
+  if (/(?:^|[^a-z])(?:lrc|lyrics?)(?![a-z])/.test(n)) return 'lyrics';
   return '';
 }
 
@@ -363,7 +363,9 @@ function looksLikeLrc(text) {
   return timed >= 3 && timed / lines.length >= 0.3;
 }
 
-const TYPE_WORDS_RE = /生词|词汇|单词|歌词|课文|原文|同步|(?<![a-z])(?:lrc|lyrics?|vocab(?:ulary)?)(?![a-z])/gi;
+// 去掉文件名里表示类型的字样（生词/歌词/课文…，英文 lrc/lyrics/vocab 只在前后不是字母时才算），再拿去和语音文件名比较
+const TYPE_WORDS_RE = /生词|词汇|单词|歌词|课文|原文|同步|(^|[^a-z])(?:lrc|lyrics?|vocab(?:ulary)?)(?![a-z])/gi;
+function stripTypeWords(s) { return String(s).replace(TYPE_WORDS_RE, (m, pre) => (pre !== undefined ? pre : '') + ' '); }
 function normKey(s) { return String(s).toLowerCase().replace(/[^a-z0-9\u3400-\u9fff\uf900-\ufaff]+/g, ''); }
 
 // 建立两张对应表：课号 → 课程；名称 → 课程（名称 = 导入语音时的文件名，和下载的 lrc/txt 同名时最准）
@@ -380,7 +382,7 @@ function buildLessonLookup(lessons) {
 // 先看“去掉类型字样后的文件名”是否和某课的名称完全一致；否则按课号
 function matchLessonForFile(name, lookup, numRule) {
   const base = String(name).replace(/\.[^.]+$/, '');
-  const key = normKey(base.replace(TYPE_WORDS_RE, ' '));
+  const key = normKey(stripTypeWords(base));
   if (key.length >= 4) {
     const l = lookup.byTitle.get(key);
     if (l) return { lesson: l, how: 'name', num: l.lesson, status: 'ok' };
@@ -399,8 +401,8 @@ function planTextImport(files, lookup, fallbackType, numRule) {
   let overwrite = 0;
 
   files.forEach(f => {
-    // 类型：文件名（.lrc / 关键词）→ 内容像 LRC → 你选的默认类型
-    const type = detectTextType(f.name) || (looksLikeLrc(f.text) ? 'lyrics' : '') || fallbackType || '';
+    // 类型：文件名（.lrc / 关键词）→ 所在文件夹名（f.hint）→ 内容像 LRC → 默认类型
+    const type = detectTextType(f.name) || (f.hint ? detectTextType(f.hint) : '') || (looksLikeLrc(f.text) ? 'lyrics' : '') || fallbackType || '';
     const row = { name: f.name, type, num: null, lesson: null, how: '', status: 'ok', note: '' };
 
     if (!type) { row.status = 'notype'; rows.push(row); return; }
@@ -426,18 +428,21 @@ function planTextImport(files, lookup, fallbackType, numRule) {
 
 let textImp = { files: [], lookup: { byNum: {}, byTitle: new Map() } };
 
-async function readTextFile(file) {
-  if (file.size > TEXT_MAX_FILE) throw new Error(`「${file.name}」太大（超过 1MB）`);
-  const buf = await file.arrayBuffer();
+// 把一段字节解码成文本：UTF-16（带 BOM）→ UTF-8 → GBK（网上下载的 lrc / Windows 记事本常见）
+function decodeTextBuffer(buf) {
   const u8 = new Uint8Array(buf);
   if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf).replace(/^\uFEFF/, '');
   if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf).replace(/^\uFEFF/, '');
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, ''); }
   catch (e) {
-    // 网上下载的 lrc / Windows 记事本另存的 txt 常是 GBK 编码
     try { return new TextDecoder('gbk').decode(buf); }
     catch (e2) { return new TextDecoder('utf-8').decode(buf); }
   }
+}
+
+async function readTextFile(file) {
+  if (file.size > TEXT_MAX_FILE) throw new Error(`「${file.name}」太大（超过 1MB）`);
+  return decodeTextBuffer(await file.arrayBuffer());
 }
 
 async function loadTextFolderLessons() {

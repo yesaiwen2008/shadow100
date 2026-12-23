@@ -5,7 +5,7 @@
 
 const TARGET = 100;
 const DEFAULT_CATEGORY = '新概念英语';
-const APP_VERSION = '3.31'; // 每次发新版就改这一处，首页底部会自动显示
+const APP_VERSION = '3.32'; // 每次发新版就改这一处，首页底部会自动显示
 
 let currentCategory = null;
 let currentLesson = null;
@@ -24,6 +24,7 @@ async function init() {
   await renderHome();
   setupImport();
   setupTexts();
+  setupZipImport();
   const audioEl = document.getElementById('audio');
   if (audioEl) audioEl.addEventListener('loadedmetadata', applySpeed);
   applySpeed();
@@ -93,11 +94,16 @@ function loadOriginalAudio() {
   const audio = document.getElementById('audio');
   if (!currentLesson) return;
   // 音频：优先 blob（导入时拷贝），其次 uri（文件夹导入，引用外部文件）
-  if (currentLesson.audioBlob) {
+  if (currentLesson.audioBlob instanceof Blob) {
     setAudioBlobSrc(currentLesson.audioBlob);
   } else if (currentLesson.audioUri) {
     if (audioObjUrl) { try { URL.revokeObjectURL(audioObjUrl); } catch (e) {} audioObjUrl = null; }
     audio.src = currentLesson.audioUri; // content:// URI，WebView 可直接播放
+  } else {
+    // 没有可播放的语音（比如从备份恢复的课程：备份里不含课程语音）
+    if (audioObjUrl) { try { URL.revokeObjectURL(audioObjUrl); } catch (e) {} audioObjUrl = null; }
+    audio.removeAttribute('src');
+    audio.load();
   }
 }
 
@@ -479,6 +485,9 @@ async function openPractice(id) {
   shadowRecId = null;
   loadOriginalAudio();
   applySpeed();
+  if (!hasPlayableAudio(currentLesson)) {
+    setTimeout(() => alert('这一课还没有语音（可能是从备份恢复的，备份里不包含课程语音）。\n请回首页点「一键导入压缩包」重新导入语音：同名的语音会自动补回，歌词、生词、录音和统计都不受影响。'), 300);
+  }
 
   // 生词：默认关闭，用户打开后会记住
   activeTextTab = null;   // 生词 / 歌词：每次进入课程都是关闭的
@@ -956,7 +965,12 @@ function setupBackup() {
 
       await clearAll();
       for (const cat of data.categories || []) await putCategory(cat);
-      for (const lesson of data.lessons || []) await putLesson(lesson);
+      let noAudio = 0;
+      for (const lesson of data.lessons || []) {
+        if (!(lesson.audioBlob instanceof Blob)) lesson.audioBlob = null;   // 旧备份里是无意义的 {}
+        if (!lesson.audioBlob && !lesson.audioUri) noAudio++;
+        await putLesson(lesson);
+      }
       // 录音文件在 records/ 目录下，按文件名回填 blob
       const recObjs = [];
       for (const rec of data.records || []) {
@@ -969,7 +983,8 @@ function setupBackup() {
       }
       for (const rec of recObjs) await putRecord(rec);
 
-      alert(`导入完成：${data.categories.length} 个分类、${data.lessons.length} 个课程、${recObjs.length} 条录音`);
+      alert(`导入完成：${data.categories.length} 个分类、${data.lessons.length} 个课程、${recObjs.length} 条录音`
+        + (noAudio ? `\n\n其中 ${noAudio} 个课程没有语音（备份不含课程语音）。\n请回首页点「一键导入压缩包」重新导入语音，同名的会自动补回。` : ''));
       goHome();
     } catch (e) {
       alert('导入失败: ' + e.message);
@@ -978,13 +993,15 @@ function setupBackup() {
 }
 
 async function exportBackup() {
-  if (!confirm('把全部分类、课程和录音打包成一个 zip 文件？\n（录音多的话需要一点时间）')) return;
+  if (!confirm('把全部分类、课程和录音打包成一个 zip 文件？\n（录音多的话需要一点时间）\n\n注意：课程的语音文件不包含在备份里（体积太大）。换机后请用「一键导入压缩包」重新导入语音，同名的会自动补回；歌词、生词、录音和统计都会随备份恢复。')) return;
   try {
     const { categories, lessons, records } = await getStats();
     if (!lessons.length && !records.length) { alert('还没有任何数据可备份'); return; }
 
     const zip = new JSZip();
-    const data = { version: 1, exportTime: Date.now(), categories, lessons, records: [] };
+    // 课程语音是二进制数据，不能写进 JSON（以前会变成无意义的空对象），这里明确去掉
+    const lessonsOut = lessons.map(l => { const c = { ...l }; delete c.audioBlob; return c; });
+    const data = { version: 1, exportTime: Date.now(), categories, lessons: lessonsOut, records: [] };
 
     let n = 0;
     for (const rec of records) {
@@ -1006,7 +1023,7 @@ async function exportBackup() {
     const pad = x => String(x).padStart(2, '0');
     const fname = `影子100备份_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.zip`;
     const path = await nativeSaveBlob(blob, fname, 'application/zip');
-    alert(`备份完成：${categories.length} 个分类、${lessons.length} 个课程、${n} 条录音` + (path ? `\n已保存到：${path}` : ''));
+    alert(`备份完成：${categories.length} 个分类、${lessons.length} 个课程、${n} 条录音` + (path ? `\n已保存到：${path}` : '') + '\n（课程语音不在备份里，换机后用「一键导入压缩包」重新导入即可）');
   } catch (e) {
     alert('备份失败: ' + e.message);
   }
